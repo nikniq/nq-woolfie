@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="@yield('description', 'Woolfie is a top-down stealth game in your browser: sneak through twelve castle rooms, steal the war plans and escape.')">
+    <meta name="description" content="@yield('description', 'Woolfie is a top-down stealth game in your browser: sneak through fifteen castle rooms, steal the war plans and escape.')">
     <title>@yield('title', 'Woolfie')</title>
     <link rel="canonical" href="{{ url()->current() }}">
     <meta property="og:site_name" content="Woolfie">
     <meta property="og:type" content="website">
     <meta property="og:title" content="@yield('title', 'Woolfie')">
-    <meta property="og:description" content="@yield('description', 'Woolfie is a top-down stealth game in your browser: sneak through twelve castle rooms, steal the war plans and escape.')">
+    <meta property="og:description" content="@yield('description', 'Woolfie is a top-down stealth game in your browser: sneak through fifteen castle rooms, steal the war plans and escape.')">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:image" content="{{ asset('images/screens/room-5.jpg') }}">
     <meta name="twitter:card" content="summary_large_image">
@@ -64,7 +64,7 @@
         <div class="site-footer__inner">
             <div class="footer-brand">
                 <a class="brand" href="{{ route('home') }}"><span class="brand__mark" aria-hidden="true">W</span><span class="brand__name">Woolfie</span></a>
-                <p>A stealth adventure in twelve rooms. Free to play in any modern browser, on desktop, mobile or gamepad.</p>
+                <p>A stealth adventure in fifteen rooms. Free to play in any modern browser, on desktop, mobile or gamepad.</p>
             </div>
             <div class="footer-col">
                 <h4>Game</h4>

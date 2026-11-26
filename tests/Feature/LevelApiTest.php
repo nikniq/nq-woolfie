@@ -19,8 +19,8 @@ class LevelApiTest extends TestCase
 
         $response = $this->getJson('/api/levels');
 
-        $response->assertOk()->assertJsonCount(12, 'data');
-        $this->assertSame(range(1, 12), array_column($response->json('data'), 'number'));
+        $response->assertOk()->assertJsonCount(15, 'data');
+        $this->assertSame(range(1, 15), array_column($response->json('data'), 'number'));
 
         foreach ($response->json('data') as $level) {
             $flat = array_merge(...$level['map']);
@@ -46,7 +46,7 @@ class LevelApiTest extends TestCase
     {
         $this->seed(LevelSeeder::class);
 
-        $this->get('/play')->assertOk()->assertSee('id="game"', false)->assertSee('/ 12');
+        $this->get('/play')->assertOk()->assertSee('id="game"', false)->assertSee('/ 15');
     }
 
     public function test_reseeding_moves_a_renumbered_room_without_replacing_its_row(): void
@@ -58,9 +58,9 @@ class LevelApiTest extends TestCase
 
         $this->seed(LevelSeeder::class);
 
-        $this->assertSame(12, $warRoom->fresh()->number);
+        $this->assertSame(15, $warRoom->fresh()->number);
         $this->assertSame('The Crypt', Level::where('number', 8)->firstOrFail()->name);
-        $this->assertSame(12, Level::count());
+        $this->assertSame(15, Level::count());
     }
 
     public function test_levels_carry_the_fastest_times_for_everyone_and_for_the_signed_in_player(): void

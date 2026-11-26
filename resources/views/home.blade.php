@@ -64,7 +64,7 @@
     <div class="features">
         <article class="feature"><span class="feature__icon">👁</span><h3>Real stealth</h3><p>Guards see in cones of light and hear you sprint. Hide on crates, throw stones to lure them away, or slip past in the dark.</p></article>
         <article class="feature"><span class="feature__icon">🎭</span><h3>Disguises</h3><p>Knock out a guard from behind and take his uniform. Officers may still ask for your papers, so keep your nerve.</p></article>
-        <article class="feature"><span class="feature__icon">🏰</span><h3>One connected castle</h3><p>Twelve rooms joined by stairs and archways, from the Cellar to the War Room, with a full castle map to plan your route.</p></article>
+        <article class="feature"><span class="feature__icon">🏰</span><h3>One connected castle</h3><p>Fifteen rooms joined by stairs and archways, from the Cellar to the War Room, with a full castle map to plan your route.</p></article>
         <article class="feature"><span class="feature__icon">🏆</span><h3>Leaderboards &amp; records</h3><p>Personal bests and castle records for every room, a daily challenge, and achievements to show off on your profile.</p></article>
         <article class="feature"><span class="feature__icon">💾</span><h3>Cloud saves</h3><p>Create a free account and your campaign follows you between devices. Pick up exactly where you left off.</p></article>
         <article class="feature"><span class="feature__icon">🎮</span><h3>Play anywhere</h3><p>Keyboard, on-screen touch controls or a gamepad. Easy mode gives extra lives and guards who never shoot.</p></article>

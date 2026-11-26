@@ -16,7 +16,7 @@ class HomePageTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSeeText('12 connected rooms')
+            ->assertSeeText('15 connected rooms')
             ->assertSee('War Room')
             ->assertSee(route('game'))
             ->assertSee('images/screens/room-5.jpg')

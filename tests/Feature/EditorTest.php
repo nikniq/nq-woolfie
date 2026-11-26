@@ -64,7 +64,7 @@ class EditorTest extends TestCase
     {
         $level = Level::where('number', 1)->firstOrFail();
         $payload = $this->payloadFor($level);
-        $payload['number'] = 13;
+        $payload['number'] = 16;
         $payload['name'] = 'Oubliette';
         foreach ($level->portals as $copied) {
             $payload['map'][$copied['y']][$copied['x']] = Level::TILE_FLOOR;
@@ -74,7 +74,7 @@ class EditorTest extends TestCase
 
         $this->withSession(['editor_ok' => true])->postJson('/editor', $payload)
             ->assertStatus(422)
-            ->assertJsonFragment(["Portal 'z' must appear in exactly two different rooms (found in: 13)"]);
+            ->assertJsonFragment(["Portal 'z' must appear in exactly two different rooms (found in: 16)"]);
 
         // letter 'b' already pairs rooms 3 and 5, so a third room cannot use it
         $payload['portals'] = [['id' => 'b', 'x' => 2, 'y' => 1]];
@@ -83,8 +83,8 @@ class EditorTest extends TestCase
         $payload['map'][1][2] = Level::TILE_FLOOR;
         $payload['portals'] = [];
         $this->withSession(['editor_ok' => true])->postJson('/editor', $payload)->assertOk();
-        $this->assertDatabaseHas('levels', ['number' => 13, 'name' => 'Oubliette', 'custom' => true]);
-        $this->getJson('/api/levels')->assertJsonCount(13, 'data');
+        $this->assertDatabaseHas('levels', ['number' => 16, 'name' => 'Oubliette', 'custom' => true]);
+        $this->getJson('/api/levels')->assertJsonCount(16, 'data');
     }
 
     public function test_room_with_the_war_plans_is_rejected_without_an_officer(): void
