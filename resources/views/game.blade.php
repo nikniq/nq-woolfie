@@ -12,10 +12,14 @@
      data-sounds='@json($sounds)'>
     <div id="stage">
         <canvas id="game" width="640" height="320"></canvas>
+        <button type="button" id="fullscreenBtn" title="Full screen (V)" aria-label="Toggle full screen" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="fs-enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/><path class="fs-exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
         <div id="pauseMenu" hidden>
             <h3>Paused</h3>
             <button type="button" data-menu="resume">Resume</button>
             <button type="button" data-menu="restart">Restart room</button>
+            <button type="button" data-menu="fullscreen">Full screen</button>
             <button type="button" data-menu="guide">Guide arrow: <span id="menuGuide">on</span></button>
             <button type="button" data-menu="quit">Save &amp; quit to title</button>
             <label>Effects <input type="range" id="volSfx" min="0" max="100" value="100"></label>
@@ -35,7 +39,7 @@
         </div>
     </div>
     <div id="hud">
-        <div id="status">Arrows / WASD move, Shift sprints (noisy), F fires, Q throws a stone, G a grenade, E knocks out a guard from behind, takes a uniform from a body or carries it. Crates hide you. P pauses, M map, H guide, R restarts. Gamepad works too.</div>
+        <div id="status">Arrows / WASD move, Shift sprints (noisy), F fires, Q throws a stone, G a grenade, E knocks out a guard from behind, takes a uniform from a body or carries it. Crates hide you. P pauses, M map, H guide, R restarts, V full screen. Gamepad works too.</div>
         <div id="controls">
             <div id="levelLabel">Level <span id="level">1</span> / {{ $levelCount }}</div>
             <div id="timer">0.0s</div>

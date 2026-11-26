@@ -1015,6 +1015,7 @@ export async function startGame() {
             if (action === 'resume') togglePause();
             else if (action === 'restart') restartLevel();
             else if (action === 'guide') toggleAssist();
+            else if (action === 'fullscreen') toggleFullscreen();
             else if (action === 'quit') quitToTitle();
             e.target.blur();
         });
@@ -1033,6 +1034,7 @@ export async function startGame() {
         if (k === ' ' || k === 'enter') { e.preventDefault(); advance(); }
         else if (k === 'p' || k === 'escape') togglePause();
         else if (k === 'h') toggleAssist();
+        else if (k === 'v') toggleFullscreen();
         else if (k === 'm') { if (phase === 'playing') togglePause('map'); else if (phase === 'map') togglePause(); }
         else if (k === 'r') restartLevel();
         else if (k === 'f' || k === 'control') { e.preventDefault(); fire(); }
@@ -1041,6 +1043,26 @@ export async function startGame() {
         else if (k === 'e') interact();
         if (e.key.startsWith('Arrow')) e.preventDefault();
     });
+    // Full screen: the whole stage (canvas, pause menu, touch controls). Where the Fullscreen API is missing
+    // (iPhone Safari) the stage is stretched over the window instead.
+    const stage = document.getElementById('stage'), fsBtn = document.getElementById('fullscreenBtn');
+    const isFullscreen = () => document.fullscreenElement === stage || document.webkitFullscreenElement === stage || stage.classList.contains('stage--max');
+    function syncFullscreen() { const on = isFullscreen(); fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); document.body.classList.toggle('game-maximised', on); }
+    function toggleFullscreen() {
+        if (isFullscreen()) {
+            if (stage.classList.contains('stage--max')) stage.classList.remove('stage--max');
+            else (document.exitFullscreen ?? document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+        } else if (stage.requestFullscreen || stage.webkitRequestFullscreen) {
+            Promise.resolve((stage.requestFullscreen ?? stage.webkitRequestFullscreen).call(stage, { navigationUI: 'hide' }))
+                .then(() => screen.orientation?.lock?.('landscape').catch(() => {}))
+                .catch(() => { stage.classList.add('stage--max'); syncFullscreen(); });
+        } else stage.classList.add('stage--max');
+        syncFullscreen();
+    }
+    fsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); fsBtn.blur(); });
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    canvas.addEventListener('dblclick', toggleFullscreen);
     window.addEventListener('keyup', (e) => { keysPressed[e.key.toLowerCase()] = false; });
     canvas.addEventListener('pointerdown', () => { if (phase !== 'playing') advance(); });
     const dirKey = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
