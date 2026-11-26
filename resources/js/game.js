@@ -8,7 +8,8 @@ const FLOOR = 0, WALL = 1, DOOR = 2, KEY = 3, EXIT = 4, TREASURE = 5, HIDE = 6, 
 const SPIKES = 8, TRIPWIRE = 9, TRAPDOOR = 10, GAS = 11, CRUMBLE = 12, PIT = 13;
 const PLANS = 14, GUN = 15, AMMO = 16, PRISONER = 17;
 const GUN_AMMO = 6, AMMO_BOX = 4, BULLET_SPEED = 10, SHOT_NOISE = 320, KILL_POINTS = 50, RECORD_POINTS = 100;
-const KO_TIME = 25, KO_POINTS = 30, KO_REACH = 42; // seconds a knocked-out guard sleeps, points for it, and how close you must be
+const KO_TIME = 25, KO_POINTS = 30, KO_REACH = 52; // seconds a knocked-out guard sleeps, points for it, and how close you must be (covers diagonal neighbours)
+const KO_REAR = Math.PI * 0.5, KO_GRACE = 0.35; // anywhere outside a guard's front half counts as behind; a takedown still lands this long after he turns
 const ALARM_TIME = 20, ALARM_CHASE = 2.5;
 const DIFFICULTY = {
     easy: { label: 'Easy', notice: 1.5, keepLoot: true, blurb: '5 lives, slow guards that never shoot, a guide arrow, and you keep your key and gold when caught', lives: 5, speed: 0.85, sight: 0.85, shoot: false, cooldown: 2.2, aim: 1.2, reinforcements: 1, alarmChase: 4 },
@@ -57,7 +58,7 @@ const HINTS = {
     safe: 'The plans are locked in a safe. An officer in this room carries the combination: press E just behind him to lift it, or search his body.',
     light: 'A searchlight sweeps ahead. Cross while the beam is turned away, shoot the lamp out, or walk through in a uniform.',
     fuse: 'A fuse box. Step on it to cut the power: searchlights and torches go dark and guards see less, but one comes to check.',
-    knockout: 'Creep up behind a guard and press E to knock him out without a sound. He wakes in a while unless you hide him behind crates.',
+    knockout: 'Creep up behind a guard (walk, don\'t sprint). When a blue ring appears at his feet, press E to knock him out silently. He wakes in a while unless you hide him behind crates.',
     chest: 'Stand still on a supply chest to open it. It takes a moment, so make sure no patrol is due.',
     grenade: 'G throws a grenade: it kills anything near the blast and blows cracked walls open.',
     vest: 'The vest soaks up one bullet. After that you are on your own.',
@@ -156,6 +157,7 @@ export async function startGame() {
     let campaignId = null;
     let flash = 0, shake = 0, time = 0;
     let particles = [], popups = [];
+    let koGrace = null; // last guard that could be knocked out, so a takedown survives him turning at the last moment
     let aoGrad = null, dustTimer = 0, roomCardAt = -9, roomCardName = ''; // cached ambient-occlusion gradients
     let onPortal = false; // standing on a portal / stairs / gate tile you arrived on: no trigger until you step off
     let VW = 640, VH = 320; // logical view size (map pixels)
@@ -862,7 +864,7 @@ export async function startGame() {
             ['crates', () => tileNear([HIDE])],
             ['portal', () => tileNear([PORTAL], 3)],
             ['chest', () => tileNear([CHEST], 3)],
-            ['knockout', () => !!knockoutTarget()],
+            ['knockout', () => !player.carrying && guards.some((g) => g.type !== 'dog' && g.state !== 'alert' && Math.hypot(g.px - player.px, g.py - player.py) < TILE * 3.5)],
             ['fuse', () => tileNear([FUSE], 3)],
             ['light', () => lights.some((l) => !l.broken && Math.hypot(l.x - player.px - 16, l.y - player.py - 16) < TILE * 7)],
             ['stone', () => player.stones > 0 && guards.some((g) => g.state === 'calm' && Math.hypot(g.px - player.px, g.py - player.py) < TILE * 6)],
@@ -889,17 +891,22 @@ export async function startGame() {
         message = 'You lift the safe combination from the officer\'s pocket.';
     }
     // A guard you are standing right behind, who has not noticed you. Dogs cannot be knocked out.
+    /** True when the player stands outside the front half of a guard's view. */
+    function behindGuard(g) { let a = Math.atan2(player.py - g.py, player.px - g.px) - DIR_ANGLE[g.dir]; a = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(a) >= KO_REAR; }
+    function canKnockOut(g, reach = KO_REACH) { return g.type !== 'dog' && g.state !== 'alert' && Math.hypot(g.px - player.px, g.py - player.py) <= reach; }
     function knockoutTarget() {
         if (player.carrying) return null;
-        return guards.find((g) => {
-            if (g.type === 'dog' || g.state === 'alert' || Math.hypot(g.px - player.px, g.py - player.py) > KO_REACH) return false;
-            let a = Math.atan2(player.py - g.py, player.px - g.px) - DIR_ANGLE[g.dir]; a = Math.atan2(Math.sin(a), Math.cos(a));
-            return Math.abs(a) >= Math.PI * 0.6;
-        }) ?? null;
+        const ready = guards.filter((g) => canKnockOut(g) && behindGuard(g)).sort((a, b) => Math.hypot(a.px - player.px, a.py - player.py) - Math.hypot(b.px - player.px, b.py - player.py))[0];
+        if (ready) { koGrace = { g: ready, until: time + KO_GRACE }; return ready; }
+        // Forgive a guard who turned round in the instant before the key press.
+        if (koGrace && time < koGrace.until && guards.includes(koGrace.g) && canKnockOut(koGrace.g, KO_REACH * 1.25)) return koGrace.g;
+        return null;
     }
+    /** A guard close enough to take down but facing the player, used to explain why E did nothing. */
+    function guardFacingClose() { return player.carrying ? null : guards.find((g) => canKnockOut(g) && !behindGuard(g)) ?? null; }
     // Knocked-out guards are bodies that keep their guard, so they can wake up again.
     function knockOut(g) {
-        guards.splice(guards.indexOf(g), 1);
+        guards.splice(guards.indexOf(g), 1); koGrace = null;
         bodies.push({ px: g.px, py: g.py, dir: g.dir, type: g.type, born: time, guard: { ...g, say: null }, sleep: KO_TIME });
         score += KO_POINTS; levelScore += KO_POINTS; stats.knockouts = (stats.knockouts || 0) + 1; playSound('hide'); shake = 0.1;
         popup(`Knocked out +${KO_POINTS}`, g.px + 16, g.py - 6, '#9fd0ff');
@@ -932,7 +939,8 @@ export async function startGame() {
         if (player.carrying) { dropBody(); return; }
         const officer = pickpocketTarget(); if (officer) { pickpocket(officer); return; }
         const sleeper = knockoutTarget(); if (sleeper) { knockOut(sleeper); return; }
-        const b = nearBody(); if (!b) return;
+        const b = nearBody();
+        if (!b) { const facing = guardFacingClose(); if (facing) { message = facing.type === 'dog' ? 'Dogs cannot be knocked out. Lure them away with a stone.' : 'He can see you. Get behind him first.'; } return; }
         if (b.type === 'officer' && needsCode()) { player.code = true; playSound('pickup'); popup('Combination!', player.px + 16, player.py - 8, '#fff3a8'); message = 'You find the safe combination in the officer\'s coat.'; return; }
         if (canStrip(b)) { takeUniform(); return; }
         bodies.splice(bodies.indexOf(b), 1); player.carrying = b; playSound('uniform');
@@ -1276,7 +1284,7 @@ export async function startGame() {
             let inView = false;
             if (d < sight && !player.hidden) {
                 let ang = Math.atan2(vy, vx) - DIR_ANGLE[g.dir]; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
-                const inCone = g.state === 'alert' || d < TILE || Math.abs(ang) < VIEW_FOV / 2;
+                const inCone = g.state === 'alert' || d < TILE * 0.55 || Math.abs(ang) < VIEW_FOV / 2;
                 inView = inCone && !rayBlocked(gx, gy, player.x, player.y);
             }
             // Detection meter: a guard needs a moment of clear sight before it reacts,
@@ -1645,7 +1653,9 @@ export async function startGame() {
         if (papersCheck) { const left = Math.max(0, papersCheck.until - time), w = TILE * 2.6, x = player.px + 16 - w / 2, y = player.py < 48 ? player.py + 52 : player.py - 30; ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(x - 4, y - 14, w + 8, 26); ctx.fillStyle = left < 0.5 ? '#ff6060' : '#ffe066'; ctx.font = 'bold 12px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillText('PAPERS!  press E', player.px + 16, y - 3); ctx.fillRect(x, y + 3, w * left / PAPERS_TIME, 5); ctx.textAlign = 'left'; }
         if (chestTimer > 0 && chestAt) { const w = TILE * 1.4, x = player.px + 16 - w / 2, y = player.py - 10; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, y, w, 5); ctx.fillStyle = '#ffd080'; ctx.fillRect(x, y, w * Math.min(1, chestTimer / CHEST_TIME), 5); }
         for (const st of stones) { const k = st.t / st.dur; const x = st.x0 + (st.x1 - st.x0) * k, y = st.y0 + (st.y1 - st.y0) * k - Math.sin(k * Math.PI) * 26; ctx.fillStyle = '#c8c8c8'; ctx.fillRect(x - 2, y - 2, 4, 4); }
-        { const nb = nearBody(); const label = pickpocketTarget() ? 'E: lift the combination' : nearBody()?.type === 'officer' && needsCode() ? 'E: search the officer' : player.carrying ? (tileAt(player.x, player.y) === HIDE ? 'E: hide body in crates' : 'E: drop body') : nb ? (canStrip(nb) ? 'E: take uniform' : 'E: pick up body') : null; if (label && phase === 'playing') { ctx.fillStyle = '#9fd0ff'; ctx.font = '16px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillText(label, player.px + 16, player.py - 10); ctx.textAlign = 'left'; } }
+        { const nb = nearBody(); const koT = phase === 'playing' ? knockoutTarget() : null;
+        if (koT) { const pulse = 0.6 + 0.4 * Math.sin(time * 10); ctx.strokeStyle = `rgba(159,208,255,${pulse})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(koT.px + 16, koT.py + 28, 13, 5, 0, 0, Math.PI * 2); ctx.stroke(); }
+        const label = pickpocketTarget() ? 'E: lift the combination' : koT ? 'E: knock out' : nearBody()?.type === 'officer' && needsCode() ? 'E: search the officer' : player.carrying ? (tileAt(player.x, player.y) === HIDE ? 'E: hide body in crates' : 'E: drop body') : nb ? (canStrip(nb) ? 'E: take uniform' : 'E: pick up body') : null; if (label && phase === 'playing') { ctx.fillStyle = '#9fd0ff'; ctx.font = '16px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillText(label, player.px + 16, player.py - 10); ctx.textAlign = 'left'; } }
         for (const b of enemyBullets) { ctx.strokeStyle = '#ff9050'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(b.x - b.vx, b.y - b.vy); ctx.lineTo(b.x, b.y); ctx.stroke(); }
         for (const b of bullets) { ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(b.x - b.vx, b.y - b.vy); ctx.lineTo(b.x, b.y); ctx.stroke(); }
         guards.forEach((g) => {
