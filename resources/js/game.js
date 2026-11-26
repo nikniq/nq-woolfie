@@ -87,6 +87,8 @@ export async function startGame() {
     const castleCanvas = document.getElementById('castle');
     const cctx = castleCanvas.getContext('2d');
     castleCanvas.width = 260 * SCALE; castleCanvas.height = 190 * SCALE; cctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    castleCanvas.title = 'Open the castle map (M)'; castleCanvas.style.cursor = 'pointer';
+    castleCanvas.addEventListener('click', () => { if (phase === 'playing') togglePause('map'); });
     const info = document.getElementById('info');
     const restartBtn = document.getElementById('restart');
     const levelSpan = document.getElementById('level');
@@ -1557,6 +1559,12 @@ export async function startGame() {
 
     // Castle overview: every room drawn as a mini map at its castle position,
     // with exits (stairs to the next room) and portal links between rooms.
+    /** Shorten text with an ellipsis so it fits in maxW pixels. */
+    function fitText(c, text, maxW) {
+        if (c.measureText(text).width <= maxW) return text;
+        let t = text; while (t.length > 1 && c.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+        return t.trimEnd() + '…';
+    }
     function drawCastle(c, W, H, big) {
         const cols = Math.max(...levels.map((l) => l.castle_x)) + 1, rows = Math.max(...levels.map((l) => l.castle_y)) + 1;
         const mw = levels[0].map[0].length, mh = levels[0].map.length;
@@ -1589,7 +1597,8 @@ export async function startGame() {
             c.strokeStyle = i === levelIndex ? '#ffe066' : completed.has(i) ? '#6c9be0' : '#333'; c.lineWidth = i === levelIndex ? 2 : 1; c.strokeRect(x - 1, y - 1, rw + 2, rh + 2);
             c.fillStyle = completed.has(i) ? '#6c9be0' : known ? '#ddd' : '#555'; c.font = `${big ? 'bold 14px' : '10px'} system-ui, sans-serif`; c.textAlign = 'center';
             const goal = l.map.some((row) => row.includes(PLANS));
-            c.fillText(`${l.number}. ${known || (goal && big) ? l.name : '???'}${completed.has(i) ? ' ' + starText(roomStars.get(i) ?? 1) : ''}`, x + rw / 2, y - (big ? 8 : 3));
+            if (big) c.fillText(fitText(c, `${l.number}. ${known || goal ? l.name : '???'}${completed.has(i) ? ' ' + starText(roomStars.get(i) ?? 1) : ''}`, rw + gapX - 8), x + rw / 2, y - 8);
+            else { c.fillStyle = i === levelIndex ? '#ffe066' : c.fillStyle; c.font = `${i === levelIndex ? 'bold ' : ''}10px system-ui, sans-serif`; c.fillText(`${l.number}${completed.has(i) ? ' ✓' : ''}`, x + rw / 2, y - 3); }
             if (goal && !lockdown) { c.fillStyle = '#fff3a8'; c.font = `${big ? 'bold 11px' : 'bold 9px'} system-ui, sans-serif`; c.fillText(big ? '✦ war plans' : '✦', x + rw / 2, y + rh + (big ? 12 : 9)); }
             if (big && known) {
                 const goldLeft = m.flat().filter((t) => t === TREASURE).length, goldAll = l.map.flat().filter((t) => t === TREASURE).length;
@@ -1599,6 +1608,17 @@ export async function startGame() {
                 c.fillText(`${goldAll - goldLeft}/${goldAll} gold · ${guardCount} guard${guardCount === 1 ? '' : 's'}${prisoner}`, x + rw / 2, y + rh + (goal && !lockdown ? 23 : 12));
             }
         });
+        // where to go next, and a beacon on the player
+        if (phase !== 'title') {
+            const next = nextTarget();
+            if (next >= 0 && next !== levelIndex && levels[next]) {
+                const [x, y] = pos(levels[next]), a = 0.55 + 0.45 * Math.sin(time * 4);
+                c.strokeStyle = `rgba(110,230,140,${a})`; c.lineWidth = big ? 2.5 : 1.5; c.setLineDash(big ? [6, 4] : [3, 2]); c.strokeRect(x - 3, y - 3, rw + 6, rh + 6); c.setLineDash([]);
+                c.fillStyle = `rgba(110,230,140,${a})`; c.font = `bold ${big ? 11 : 8}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillText(big ? '▶ next' : 'next', x + rw / 2, y + rh / 2 + (big ? 4 : 3));
+            }
+            const [hx, hy] = pos(levels[levelIndex]), r = (big ? 6 : 3.5) + Math.abs(Math.sin(time * 3)) * (big ? 5 : 3);
+            c.strokeStyle = 'rgba(120,170,255,0.9)'; c.lineWidth = big ? 2 : 1.2; c.beginPath(); c.arc(hx + (player.x + 0.5) * s, hy + (player.y + 0.5) * s, r, 0, Math.PI * 2); c.stroke();
+        }
         if (big) {
             const items = [['#3f6bb5', 'you'], ['#c33', 'guard'], ['#ffd23a', 'key'], ['#3a64a8', 'stairs'], ['#e8c33a', 'gold'], ['#a070ff', 'portal'], ['#8a3a3a', 'trap'], ['#6b4a24', 'crates'], ['#9fffa0', 'prisoner'], ['#6c9be0', 'cleared']];
             c.font = '10px system-ui, sans-serif'; c.textAlign = 'left';
