@@ -44,7 +44,6 @@ Homestead.yaml
 .DS_Store
 Thumbs.db
 
-# cx.sh host and account settings (template is vars.sh.example), its history and database backups
-vars.sh
+# cx.sh history and database backups
 /log/
 /backups/

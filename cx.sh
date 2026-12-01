@@ -10,8 +10,8 @@
 #   deploy.sh (pull + deps + migrate + rooms + caches + health check),
 #   which this script calls over ssh.
 #
-# Needs a vars.sh next to it defining REMOTE, PROJECT, APP_SSH, etc.
-# See vars.sh.example. vars.sh is gitignored (host and account details).
+# Settings are in the block below. Each can be overridden from the
+# environment, e.g.  CX_REMOTE=user@host CX_URL=https://site ./cx.sh 20
 #
 # Version 1.0
 # - routine: deploy (with or without reseeding rooms), rollback, what's
@@ -30,21 +30,28 @@
 
 cd "$(dirname "$0")" || exit 1
 
-if [ ! -f ./vars.sh ]; then
-  echo "vars.sh not found next to cx.sh — copy vars.sh.example to vars.sh and fill it in."
+#---------------------------------------------------------------
+# Settings (edit here, or override with the CX_* environment variables)
+#---------------------------------------------------------------
+PROJECT="${CX_PROJECT:-nq-woolfie}"
+REMOTE="${CX_REMOTE:-your-ssh-user@your-host.example.com}"   # ssh user@host
+REMOTE_PORT="${CX_PORT:-18765}"                                # SiteGround's ssh port; 22 elsewhere
+REMOTE_APP="${CX_APP_DIR:-www/$PROJECT}"                       # app root on the server, relative to ~
+APP_URL="${CX_URL:-https://woolfie.example.com}"               # public URL for site checks and /admin
+REMOTE_PHP="${CX_PHP:-php}"                                    # PHP binary on the server
+LOG_DIR="${CX_LOG_DIR:-./log}"                                 # where cx.sh records what it did
+BACKUP_DIR="${CX_BACKUP_DIR:-./backups}"                       # where option 50 saves database copies
+
+REMOTE_HOST="${REMOTE#*@}"
+APP_URL="${APP_URL%/}"
+APP_SSH="${CX_SSH:-ssh -p $REMOTE_PORT}"
+APP_SCP="${CX_SCP:-scp -P $REMOTE_PORT}"
+
+if [[ "$REMOTE" == *example.com* || "$APP_URL" == *example.com* ]]; then
+  echo "cx.sh needs the server details: edit the Settings block at the top of cx.sh,"
+  echo "or set them for this run, e.g.  CX_REMOTE=user@host CX_URL=https://your-site ./cx.sh"
   exit 1
 fi
-# shellcheck source=vars.sh.example
-source ./vars.sh
-
-REMOTE_APP="${REMOTE_APP:-www/$PROJECT}"
-APP_URL="${APP_URL:-https://$PROJECT}"
-APP_URL="${APP_URL%/}"
-LOG_DIR="${LOG_DIR:-./log}"
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
-REMOTE_PHP="${REMOTE_PHP:-php}"
-APP_SSH="${APP_SSH:-ssh -p ${REMOTE_PORT:-22}}"
-APP_SCP="${APP_SCP:-scp -P ${REMOTE_PORT:-22}}"
 
 # This script drives the server from outside. Run on the server it would
 # try to ssh to itself.
