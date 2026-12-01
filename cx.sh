@@ -36,8 +36,8 @@ cd "$(dirname "$0")" || exit 1
 PROJECT="${CX_PROJECT:-nq-woolfie}"
 REMOTE="${CX_REMOTE:-your-ssh-user@your-host.example.com}"   # ssh user@host
 REMOTE_PORT="${CX_PORT:-18765}"                                # SiteGround's ssh port; 22 elsewhere
-REMOTE_APP="${CX_APP_DIR:-www/$PROJECT}"                       # app root on the server, relative to ~
-APP_URL="${CX_URL:-https://woolfie.example.com}"               # public URL for site checks and /admin
+REMOTE_APP="${CX_APP_DIR:-www/woolfie.nikniq.com}"             # app root on the server, relative to ~
+APP_URL="${CX_URL:-https://woolfie.nikniq.com}"                # public URL for site checks and /admin
 REMOTE_PHP="${CX_PHP:-php}"                                    # PHP binary on the server
 LOG_DIR="${CX_LOG_DIR:-./log}"                                 # where cx.sh records what it did
 BACKUP_DIR="${CX_BACKUP_DIR:-./backups}"                       # where option 50 saves database copies
@@ -47,7 +47,23 @@ APP_URL="${APP_URL%/}"
 APP_SSH="${CX_SSH:-ssh -p $REMOTE_PORT}"
 APP_SCP="${CX_SCP:-scp -P $REMOTE_PORT}"
 
-settings_missing() { [[ "$REMOTE" == *example.com* || "$APP_URL" == *example.com* ]]; }
+# On the server itself (the app checkout with a production .env) everything runs
+# directly instead of over ssh. Force either mode with CX_ON_SERVER=1 or 0.
+if [ -n "${CX_ON_SERVER:-}" ]; then
+  ON_SERVER="$CX_ON_SERVER"
+elif [ -f artisan ] && [ -f deploy.sh ] && grep -qE '^APP_ENV=["'"'"']?production' .env 2>/dev/null; then
+  ON_SERVER=1
+else
+  ON_SERVER=0
+fi
+if [ "$ON_SERVER" = 1 ]; then
+  REMOTE="$(whoami)@$(hostname -s 2>/dev/null) (this server)"
+  REMOTE_APP="${PWD#"$HOME"/}"
+  ENV_URL=$(grep -E '^APP_URL=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"'')
+  [ -z "${CX_URL:-}" ] && [ -n "$ENV_URL" ] && APP_URL="${ENV_URL%/}"
+fi
+
+settings_missing() { [ "$ON_SERVER" != 1 ] && [[ "$REMOTE" == *example.com* || "$APP_URL" == *example.com* ]]; }
 
 # Called before anything that reaches the server or the site; the menu itself works without settings.
 require_settings() {
@@ -57,13 +73,6 @@ require_settings() {
     exit 1
   fi
 }
-
-# This script drives the server from outside. Run on the server it would
-# try to ssh to itself.
-if [ "$(hostname -s 2>/dev/null)" = "${REMOTE_HOST%%.*}" ]; then
-  echo "⚠ This looks like $REMOTE_HOST — cx.sh is the LOCAL script. Use deploy.sh here."
-  exit 1
-fi
 
 #---------------------------------------------------------------
 # Helpers
@@ -77,13 +86,13 @@ log_history() {
 # Run a command on the server, in the app directory.
 remote() {
   require_settings
-  $APP_SSH "$REMOTE" "cd ~/$REMOTE_APP && $*"
+  if [ "$ON_SERVER" = 1 ]; then bash -c "$*"; else $APP_SSH "$REMOTE" "cd ~/$REMOTE_APP && $*"; fi
 }
 
 # Same, with a terminal attached: for anything interactive or long-running.
 remote_tty() {
   require_settings
-  $APP_SSH -t "$REMOTE" "cd ~/$REMOTE_APP && $*"
+  if [ "$ON_SERVER" = 1 ]; then bash -c "$*"; else $APP_SSH -t "$REMOTE" "cd ~/$REMOTE_APP && $*"; fi
 }
 
 # Artisan on the server.
@@ -124,6 +133,7 @@ confirm() {
 
 # Warn when what is local will not be what deploys.
 check_pushed() {
+  [ "$ON_SERVER" = 1 ] && return 0   # deploy.sh pulls from origin itself
   if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
     echo "⚠ Uncommitted local changes — these will NOT deploy:"
     git status --short
@@ -182,6 +192,15 @@ case "$SELECTION" in
 
   "23" )
   banner "WHAT'S LIVE on $PROJECT"
+  if [ "$ON_SERVER" = 1 ]; then
+    git fetch --quiet origin 2>/dev/null
+    echo "live    : $(git log --oneline -1)"
+    echo "origin  : $(git log --oneline -1 '@{u}' 2>/dev/null)"
+    BEHIND=$(git rev-list --count 'HEAD..@{u}' 2>/dev/null || echo '?')
+    [ "$BEHIND" = 0 ] && echo "✓ up to date with origin" || { echo "✗ $BEHIND commit(s) not deployed yet (option 20):"; git log --oneline 'HEAD..@{u}' | head -10 | sed 's/^/  /'; }
+    [ -n "$(git status --porcelain)" ] && { echo "⚠ files changed on the server (deploy.sh resets them):"; git status --short | head; }
+    exit 0
+  fi
   echo "--- server ---"
   remote "git log --oneline -3 && git status --short"
   echo
@@ -319,7 +338,7 @@ case "$SELECTION" in
       remote "$REMOTE_PHP -r '\$p = new PDO(\"sqlite:\" . \$argv[1]); \$p->exec(\"VACUUM INTO \" . \$p->quote(\$argv[2]));' $(q "$DB") $(q "$TMP")" \
         || { echo "✗ could not snapshot $DB"; exit 1; }
       OUT="$BACKUP_DIR/$PROJECT-$STAMP.sqlite"
-      $APP_SCP "$REMOTE:~/$REMOTE_APP/$TMP" "$OUT" && remote "rm -f $(q "$TMP")"
+      if [ "$ON_SERVER" = 1 ]; then mv "$TMP" "$OUT"; else $APP_SCP "$REMOTE:~/$REMOTE_APP/$TMP" "$OUT" && remote "rm -f $(q "$TMP")"; fi
       gzip -f "$OUT"; OUT="$OUT.gz"
       ;;
     mysql|mariadb)
@@ -516,6 +535,7 @@ case "$SELECTION" in
 
   "00" )
   banner "CONNECT: to $REMOTE"
+  [ "$ON_SERVER" = 1 ] && { echo "You are already on the server."; exit 0; }
   require_settings
   $APP_SSH -t "$REMOTE" "cd ~/$REMOTE_APP && exec \$SHELL -l"
   log_history "Connected to $REMOTE"
@@ -526,6 +546,7 @@ case "$SELECTION" in
   banner "SETUP: deploy.sh on the server"
   # deploy.sh is in the repo, so a pull delivers it; this is for the first
   # deploy, before the server has a checkout, or when the exec bit was lost.
+  [ "$ON_SERVER" = 1 ] && { chmod 755 deploy.sh && ls -l deploy.sh; exit 0; }
   require_settings
   $APP_SSH "$REMOTE" "mkdir -p ~/$REMOTE_APP"
   $APP_SCP deploy.sh "$REMOTE:~/$REMOTE_APP/deploy.sh"
@@ -539,7 +560,9 @@ case "$SELECTION" in
   printf '  %-12s %s\n' "PROJECT" "$PROJECT" "REMOTE" "$REMOTE" "PORT" "$REMOTE_PORT" "APP DIR" "~/$REMOTE_APP" \
     "URL" "$APP_URL" "PHP" "$REMOTE_PHP" "LOG DIR" "$LOG_DIR" "BACKUPS" "$BACKUP_DIR"
   echo
-  if settings_missing; then echo "⚠ REMOTE and URL are still placeholders."; else echo "✓ Ready."; fi
+  echo "  MODE         $( [ "$ON_SERVER" = 1 ] && echo 'on the server (runs directly)' || echo 'local (runs over ssh)')"
+  echo
+  if settings_missing; then echo "⚠ REMOTE is still a placeholder."; else echo "✓ Ready."; fi
   echo "Change them in the Settings block at the top of cx.sh, or per run with"
   echo "CX_REMOTE, CX_URL, CX_PORT, CX_APP_DIR, CX_PHP, CX_SSH, CX_LOG_DIR, CX_BACKUP_DIR."
   ;;
@@ -562,7 +585,7 @@ esac
 show_menu() {
 clear
 echo =============================================================
-if settings_missing; then echo "Hi $USER — ⚠ server not set yet (option 99 shows how)"; else echo "Hi $USER — acting on $PROJECT ($REMOTE:~/$REMOTE_APP)"; fi
+if [ "$ON_SERVER" = 1 ]; then echo "Hi $USER — on the server, acting on $PROJECT here (~/$REMOTE_APP)"; elif settings_missing; then echo "Hi $USER — ⚠ server not set yet (option 99 shows how)"; else echo "Hi $USER — acting on $PROJECT ($REMOTE:~/$REMOTE_APP)"; fi
 echo What do you want to do?
 echo -------------------------------------------------------------
 echo "ROUTINE"
