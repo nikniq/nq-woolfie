@@ -47,11 +47,16 @@ APP_URL="${APP_URL%/}"
 APP_SSH="${CX_SSH:-ssh -p $REMOTE_PORT}"
 APP_SCP="${CX_SCP:-scp -P $REMOTE_PORT}"
 
-if [[ "$REMOTE" == *example.com* || "$APP_URL" == *example.com* ]]; then
-  echo "cx.sh needs the server details: edit the Settings block at the top of cx.sh,"
-  echo "or set them for this run, e.g.  CX_REMOTE=user@host CX_URL=https://your-site ./cx.sh"
-  exit 1
-fi
+settings_missing() { [[ "$REMOTE" == *example.com* || "$APP_URL" == *example.com* ]]; }
+
+# Called before anything that reaches the server or the site; the menu itself works without settings.
+require_settings() {
+  if settings_missing; then
+    echo "✗ Server details not set: edit the Settings block at the top of cx.sh,"
+    echo "  or set them for this run, e.g.  CX_REMOTE=user@host CX_URL=https://your-site ./cx.sh"
+    exit 1
+  fi
+}
 
 # This script drives the server from outside. Run on the server it would
 # try to ssh to itself.
@@ -71,11 +76,13 @@ log_history() {
 
 # Run a command on the server, in the app directory.
 remote() {
+  require_settings
   $APP_SSH "$REMOTE" "cd ~/$REMOTE_APP && $*"
 }
 
 # Same, with a terminal attached: for anything interactive or long-running.
 remote_tty() {
+  require_settings
   $APP_SSH -t "$REMOTE" "cd ~/$REMOTE_APP && $*"
 }
 
@@ -140,71 +147,7 @@ open_url() {
   else echo "Open in your browser: $1"; fi
 }
 
-if [ -z "$1" ]; then
-clear
-echo =============================================================
-echo "Hi $USER — acting on $PROJECT ($REMOTE:~/$REMOTE_APP)"
-echo What do you want to do?
-echo -------------------------------------------------------------
-echo "ROUTINE"
-echo "20 : DEPLOY: pull + deps + migrate + rooms + caches + health check"
-echo "21 : DEPLOY without reseeding the rooms"
-echo "22 : ROLLBACK to the commit before the last deploy  [confirmed]"
-echo "23 : WHAT'S LIVE: compare the server's HEAD with local"
-echo "24 : MIGRATIONS: status (what is pending on the server)"
-echo "25 : CACHES: refresh config/routes/views"
-echo "26 : CACHES: clear everything (when a value looks stale)"
-echo ----------------------------------------------
-echo "ADMIN"
-echo "40 : ADMIN AREA: open $APP_URL/admin in your browser"
-echo "41 : USERS: list newest, or search by name/email"
-echo "42 : ADMINS: who has admin access"
-echo "43 : ADMINS: grant admin access (email)"
-echo "44 : ADMINS: revoke admin access (email)  [confirmed]"
-echo "45 : USERS: delete an account (email)  [confirmed]"
-echo "46 : HEALTH: full app checks on the server (db, cache, disk, queue, errors)"
-echo "47 : REPORT: activity summary (days, default 7)"
-echo "48 : REPORT: email the weekly report to all admins now"
-echo "49 : ROOMS: reseed the castle rooms (editor-made rooms are kept)  [confirmed]"
-echo "50 : BACKUP: download a copy of the database to $BACKUP_DIR"
-echo "51 : SCHEDULER: scheduled tasks and when they next run"
-echo "52 : QUEUE: failed jobs (and retry them)"
-echo ----------------------------------------------
-echo DIAGNOSE
-echo "30 : SITE: $APP_URL, /up and /health"
-echo "31 : LOGS: tail the Laravel log"
-echo "32 : LOGS: last errors"
-echo "33 : ARTISAN: run a command (e.g. 'migrate:status')"
-echo "34 : CONFIG: key settings on the server (secrets hidden)"
-echo "35 : DISK: what is using space"
-echo "36 : LOGS: file sizes"
-echo ----------------------------------------------
-echo MAINTENANCE
-echo "70 : MAINTENANCE MODE: on  [site goes down]"
-echo "71 : MAINTENANCE MODE: off"
-echo "72 : LOGS: truncate the Laravel log  [discards log history]"
-echo "73 : ENV: diff server .env keys against .env.example"
-echo "74 : APP_KEY: generate on the server if missing (fixes MissingAppKeyException)"
-echo "75 : DATABASE: create the SQLite file if missing, then migrate"
-echo ----------------------------------------------
-echo ACCESS
-echo "00 : CONNECT: ssh shell on $REMOTE"
-echo "01 : SETUP: copy deploy.sh to the server and make it executable"
-echo "qq : Exit [Quit]"
-echo Enter [Selection] to continue
-echo =============================================================
-fi
-
-if [ -n "$1" ]; then
-  SELECTION=$1
-else
-  read -r -n 2 SELECTION
-fi
-PARAM2="${2:-}"
-echo
-echo "Your selection is : $SELECTION."
-
-
+run_option() {
 case "$SELECTION" in
 
   #-------------------------------------------------------------
@@ -286,6 +229,7 @@ case "$SELECTION" in
   "40" )
   banner "ADMIN AREA"
   echo "Sign in on the site with an admin account (grant one with option 43)."
+  require_settings
   open_url "$APP_URL/admin"
   ;;
 
@@ -424,6 +368,7 @@ case "$SELECTION" in
   #-------------------------------------------------------------
 
   "30" )
+  require_settings
   banner "SITE: $APP_URL"
   curl -sS -o /dev/null -w 'status   : %{http_code}\ntotal    : %{time_total}s\nttfb     : %{time_starttransfer}s\nredirect : %{redirect_url}\n' \
     --max-time 25 "$APP_URL" || echo "✗ $APP_URL did not respond"
@@ -571,6 +516,7 @@ case "$SELECTION" in
 
   "00" )
   banner "CONNECT: to $REMOTE"
+  require_settings
   $APP_SSH -t "$REMOTE" "cd ~/$REMOTE_APP && exec \$SHELL -l"
   log_history "Connected to $REMOTE"
   ;;
@@ -580,10 +526,22 @@ case "$SELECTION" in
   banner "SETUP: deploy.sh on the server"
   # deploy.sh is in the repo, so a pull delivers it; this is for the first
   # deploy, before the server has a checkout, or when the exec bit was lost.
+  require_settings
   $APP_SSH "$REMOTE" "mkdir -p ~/$REMOTE_APP"
   $APP_SCP deploy.sh "$REMOTE:~/$REMOTE_APP/deploy.sh"
   remote "chmod 755 deploy.sh && ls -l deploy.sh"
   log_history "Copied deploy.sh to $PROJECT"
+  ;;
+
+
+  "99" )
+  banner "SETTINGS"
+  printf '  %-12s %s\n' "PROJECT" "$PROJECT" "REMOTE" "$REMOTE" "PORT" "$REMOTE_PORT" "APP DIR" "~/$REMOTE_APP" \
+    "URL" "$APP_URL" "PHP" "$REMOTE_PHP" "LOG DIR" "$LOG_DIR" "BACKUPS" "$BACKUP_DIR"
+  echo
+  if settings_missing; then echo "⚠ REMOTE and URL are still placeholders."; else echo "✓ Ready."; fi
+  echo "Change them in the Settings block at the top of cx.sh, or per run with"
+  echo "CX_REMOTE, CX_URL, CX_PORT, CX_APP_DIR, CX_PHP, CX_SSH, CX_LOG_DIR, CX_BACKUP_DIR."
   ;;
 
 
@@ -599,3 +557,83 @@ case "$SELECTION" in
   ;;
 
 esac
+}
+
+show_menu() {
+clear
+echo =============================================================
+if settings_missing; then echo "Hi $USER — ⚠ server not set yet (option 99 shows how)"; else echo "Hi $USER — acting on $PROJECT ($REMOTE:~/$REMOTE_APP)"; fi
+echo What do you want to do?
+echo -------------------------------------------------------------
+echo "ROUTINE"
+echo "20 : DEPLOY: pull + deps + migrate + rooms + caches + health check"
+echo "21 : DEPLOY without reseeding the rooms"
+echo "22 : ROLLBACK to the commit before the last deploy  [confirmed]"
+echo "23 : WHAT'S LIVE: compare the server's HEAD with local"
+echo "24 : MIGRATIONS: status (what is pending on the server)"
+echo "25 : CACHES: refresh config/routes/views"
+echo "26 : CACHES: clear everything (when a value looks stale)"
+echo ----------------------------------------------
+echo "ADMIN"
+echo "40 : ADMIN AREA: open $APP_URL/admin in your browser"
+echo "41 : USERS: list newest, or search by name/email"
+echo "42 : ADMINS: who has admin access"
+echo "43 : ADMINS: grant admin access (email)"
+echo "44 : ADMINS: revoke admin access (email)  [confirmed]"
+echo "45 : USERS: delete an account (email)  [confirmed]"
+echo "46 : HEALTH: full app checks on the server (db, cache, disk, queue, errors)"
+echo "47 : REPORT: activity summary (days, default 7)"
+echo "48 : REPORT: email the weekly report to all admins now"
+echo "49 : ROOMS: reseed the castle rooms (editor-made rooms are kept)  [confirmed]"
+echo "50 : BACKUP: download a copy of the database to $BACKUP_DIR"
+echo "51 : SCHEDULER: scheduled tasks and when they next run"
+echo "52 : QUEUE: failed jobs (and retry them)"
+echo ----------------------------------------------
+echo DIAGNOSE
+echo "30 : SITE: $APP_URL, /up and /health"
+echo "31 : LOGS: tail the Laravel log"
+echo "32 : LOGS: last errors"
+echo "33 : ARTISAN: run a command (e.g. 'migrate:status')"
+echo "34 : CONFIG: key settings on the server (secrets hidden)"
+echo "35 : DISK: what is using space"
+echo "36 : LOGS: file sizes"
+echo ----------------------------------------------
+echo MAINTENANCE
+echo "70 : MAINTENANCE MODE: on  [site goes down]"
+echo "71 : MAINTENANCE MODE: off"
+echo "72 : LOGS: truncate the Laravel log  [discards log history]"
+echo "73 : ENV: diff server .env keys against .env.example"
+echo "74 : APP_KEY: generate on the server if missing (fixes MissingAppKeyException)"
+echo "75 : DATABASE: create the SQLite file if missing, then migrate"
+echo ----------------------------------------------
+echo ACCESS
+echo "00 : CONNECT: ssh shell on $REMOTE"
+echo "01 : SETUP: copy deploy.sh to the server and make it executable"
+echo "99 : SETTINGS: show what cx.sh is configured to use"
+echo "qq : Exit [Quit]"
+echo Enter [Selection] to continue
+echo =============================================================
+}
+
+# Each option runs in a subshell, so an option that stops early (a declined
+# confirmation, a failed check) returns to the menu instead of quitting cx.sh.
+if [ -n "$1" ]; then
+  SELECTION=$1
+  PARAM2="${2:-}"
+  echo "Your selection is : $SELECTION."
+  ( run_option )
+  exit $?
+fi
+
+while true; do
+  show_menu
+  read -r -n 2 SELECTION
+  echo
+  [ "$SELECTION" = "qq" ] && { echo Quit; exit 0; }
+  PARAM2=""
+  echo "Your selection is : $SELECTION."
+  ( run_option )
+  echo
+  read -r -p "Press Enter to return to the menu (q to quit) " again
+  [ "$again" = "q" ] && exit 0
+done
