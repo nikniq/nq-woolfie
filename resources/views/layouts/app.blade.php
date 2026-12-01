@@ -44,7 +44,7 @@
                 </nav>
                 <div class="nav-account">
                     @auth
-                        <a href="{{ route('player', auth()->user()->name) }}">{{ auth()->user()->name }}</a>
+                        <a href="{{ route('profile.edit') }}" @class(['active' => request()->routeIs('profile.*')]) title="Edit your profile">{{ auth()->user()->name }}</a>
                         <form method="post" action="{{ route('logout') }}" class="inline">@csrf <button type="submit" class="link">Sign out</button></form>
                     @else
                         <a href="{{ route('login') }}" @class(['active' => request()->routeIs('login')])>Sign in</a>
@@ -77,7 +77,8 @@
             <div class="footer-col">
                 <h4>Account</h4>
                 @auth
-                    <a href="{{ route('player', auth()->user()->name) }}">My profile</a>
+                    <a href="{{ route('player', auth()->user()->name) }}">My stats</a>
+                    <a href="{{ route('profile.edit') }}">Edit profile</a>
                 @else
                     <a href="{{ route('register') }}">Create account</a>
                     <a href="{{ route('login') }}">Sign in</a>

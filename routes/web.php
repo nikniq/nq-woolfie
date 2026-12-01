@@ -15,6 +15,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LeaderboardController;
 use App\Http\Controllers\NikniqController;
 use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SavedGameController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SocialAuthController;
@@ -43,6 +44,9 @@ Route::middleware('guest')->group(function () {
 });
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1')->name('profile.password');
     Route::get('/save', [SavedGameController::class, 'show'])->name('save.show');
     Route::put('/save', [SavedGameController::class, 'store'])->middleware('throttle:60,1')->name('save.store');
     Route::delete('/save', [SavedGameController::class, 'destroy'])->name('save.destroy');

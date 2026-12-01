@@ -18,7 +18,8 @@ class PlayerController extends Controller
 
         $results = CampaignResult::where('player_name', $name)->latest()->get();
         $runs = GameRun::where('player_name', $name)->get();
-        abort_if($results->isEmpty() && $runs->isEmpty(), 404);
+        $registered = User::where('name', $name)->exists();
+        abort_if($results->isEmpty() && $runs->isEmpty() && ! $registered, 404);
 
         $catalogue = Achievement::catalogue();
         $held = Achievement::where('player_name', $name)->orderBy('earned_at')->get();
@@ -39,7 +40,7 @@ class PlayerController extends Controller
 
         return view('player', [
             'name' => $name,
-            'registered' => User::where('name', $name)->exists(),
+            'registered' => $registered,
             'results' => $results,
             'catalogue' => $catalogue,
             'held' => $held,
