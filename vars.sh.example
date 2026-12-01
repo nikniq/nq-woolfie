@@ -1,0 +1,35 @@
+#!/bin/bash
+#================================================================
+# Settings for cx.sh (the LOCAL operations and admin assistant). Copy and fill in:
+#
+#   cp vars.sh.example vars.sh
+#
+# vars.sh is gitignored because it names hosts and accounts. This example
+# carries placeholders only.
+#================================================================
+
+# --- Identity ------------------------------------------------------------
+PROJECT="nq-woolfie"                  # display name, and default dir on the server
+REMOTE_USER="your-ssh-user"
+REMOTE_HOST="your-host.example.com"
+REMOTE="$REMOTE_USER@$REMOTE_HOST"
+REMOTE_PORT="22"                      # SiteGround uses 18765
+
+# App root on the server, relative to ~. deploy.sh, .env and storage/ live
+# here. Defaults to www/$PROJECT if left unset.
+REMOTE_APP="www/$PROJECT"
+
+# Public URL for the site checks and the admin link.
+APP_URL="https://woolfie.example.com"
+
+# PHP binary on the server, if plain 'php' is the wrong version there.
+REMOTE_PHP="php"
+
+# --- Tooling -------------------------------------------------------------
+# Variables so flags (-p PORT, -i KEY) are added in one place.
+APP_SSH="ssh -p $REMOTE_PORT"
+APP_SCP="scp -P $REMOTE_PORT"
+
+# --- Local ---------------------------------------------------------------
+LOG_DIR="./log"          # where cx.sh records what it did
+BACKUP_DIR="./backups"   # where option 50 saves database copies

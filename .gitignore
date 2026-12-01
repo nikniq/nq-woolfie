@@ -43,3 +43,8 @@ Homestead.yaml
 # --- OS junk -------------------------------------------------------------
 .DS_Store
 Thumbs.db
+
+# cx.sh host and account settings (template is vars.sh.example), its history and database backups
+vars.sh
+/log/
+/backups/

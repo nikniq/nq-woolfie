@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Mail;
 
 class WeeklyReport extends Command
 {
-    protected $signature = 'app:weekly-report {--days=7 : How many days to cover}';
+    protected $signature = 'app:weekly-report {--days=7 : How many days to cover} {--print : Print the report instead of emailing it}';
 
     protected $description = 'Email the activity report to every admin';
 
@@ -29,6 +29,12 @@ class WeeklyReport extends Command
         $lines[] = '';
         $lines[] = 'Full report: '.route('admin.reports.index', ['days' => $days]);
         $body = implode("\n", $lines);
+
+        if ($this->option('print')) {
+            $this->line($body);
+
+            return self::SUCCESS;
+        }
 
         $admins = User::where('is_admin', true)->pluck('email');
         if ($admins->isEmpty()) {

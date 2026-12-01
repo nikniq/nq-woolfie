@@ -89,4 +89,29 @@ class OperationsTest extends TestCase
 
         $this->artisan('app:weekly-report')->expectsOutputToContain('Report sent to 1 admin')->assertSuccessful();
     }
+
+    public function test_users_command_lists_and_filters_admins(): void
+    {
+        User::factory()->admin()->create(['name' => 'Boss']);
+        User::factory()->create(['name' => 'Pleb']);
+
+        $this->artisan('app:users', ['--admins' => true])->expectsOutputToContain('Boss')->doesntExpectOutputToContain('Pleb')->assertSuccessful();
+    }
+
+    public function test_delete_user_command(): void
+    {
+        $user = User::factory()->create(['email' => 'gone@example.com']);
+
+        $this->artisan('app:delete-user', ['email' => 'gone@example.com', '--force' => true])->assertSuccessful();
+        $this->assertModelMissing($user);
+        $this->artisan('app:delete-user', ['email' => 'nobody@example.com', '--force' => true])->assertFailed();
+    }
+
+    public function test_weekly_report_can_be_printed(): void
+    {
+        Mail::fake();
+
+        $this->artisan('app:weekly-report', ['--print' => true])->expectsOutputToContain('New users')->assertSuccessful();
+        Mail::assertNothingOutgoing();
+    }
 }
