@@ -69,7 +69,7 @@ const SPIKE_PERIOD = 2.6, SPIKE_WARN = 1.7, SPIKE_UP = 2.0; // seconds within ea
 const GAS_PERIOD = 4.5, GAS_ON = 1.6, GAS_RADIUS = TILE * 1.4, DIZZY_TIME = 3.5;
 const TREASURE_POINTS = 100;
 const BOBBING = new Set([KEY, TREASURE, GUN, AMMO]);
-const LEVEL_BONUS = 250;
+const LEVEL_BONUS = 250, GHOST_POINTS = 150; // ghost: cleared a room without a single guard ever spotting you
 const MAX_LIVES = 3;
 const VIEW_DIST = 160;          // px
 const VIEW_FOV = Math.PI * 0.7; // ~126 degrees
@@ -192,7 +192,7 @@ export async function startGame() {
     let lights = [];
     let blades = [], bullets = [], bodies = [], reinforcements = [];
     let objectivesDone = new Map(); // levelIndex -> Set(objective ids)
-    let levelAlarmed = false, alarmUntil = -1, sirenNext = 0, kills = 0, muzzle = 0;
+    let levelSpotted = false, levelAlarmed = false, alarmUntil = -1, sirenNext = 0, kills = 0, muzzle = 0;
     let dizzy = 0, lastTile = null, trippedAt = -1;
     const spikePhase = (x, y) => ((time + hash(x, y) * SPIKE_PERIOD) % SPIKE_PERIOD);
     const spikeState = (x, y) => { const ph = spikePhase(x, y); return ph >= SPIKE_UP ? 'up' : ph >= SPIKE_WARN ? 'warn' : 'down'; };
@@ -518,7 +518,7 @@ export async function startGame() {
     const roomState = (i) => { if (!levelStates.has(i)) levelStates.set(i, makeRoomState(i)); return levelStates.get(i); };
     function saveState() {
         if (player.carrying) { bodies.push({ ...player.carrying, px: player.px, py: player.py }); player.carrying = null; }
-        levelStates.set(levelIndex, { map: map.map((r) => r.slice()), hasKey: player.hasKey, treasureFound, levelScore, alarmed: levelAlarmed, bodies: bodies.map((b) => ({ ...b })), guards: guards.map((g) => ({ ...g })), blades: blades.map((b) => ({ ...b })), lights: lights.map((l) => ({ ...l, notice: 0 })) });
+        levelStates.set(levelIndex, { map: map.map((r) => r.slice()), hasKey: player.hasKey, treasureFound, levelScore, alarmed: levelAlarmed, spotted: levelSpotted, bodies: bodies.map((b) => ({ ...b })), guards: guards.map((g) => ({ ...g })), blades: blades.map((b) => ({ ...b })), lights: lights.map((l) => ({ ...l, notice: 0 })) });
     }
     function loadLevel(i, { fromPortal = null, resume = false } = {}) {
         if (i !== levelIndex || !roomCardName) { roomCardAt = time; roomCardName = levels[i].name; }
@@ -537,7 +537,7 @@ export async function startGame() {
         player.carrying = null;
         player.hasKey = st.hasKey; player.alive = true; player.dir = 'down'; player.hidden = false;
         treasureTotal = lvl.map.flat().filter((t) => t === TREASURE).length;
-        treasureFound = st.treasureFound; levelScore = st.levelScore; levelAlarmed = st.alarmed;
+        treasureFound = st.treasureFound; levelScore = st.levelScore; levelAlarmed = st.alarmed; levelSpotted = st.spotted ?? st.alarmed;
         if (mods.size && !resume) {
             for (let y = 0; y < map.length; y++) for (let x = 0; x < map[0].length; x++) { if (mod('no_gun') && map[y][x] === GUN) map[y][x] = FLOOR; if (mod('no_hiding') && map[y][x] === HIDE) map[y][x] = FLOOR; }
             if (mod('extra_guard') && st.guards.length) { const g0 = st.guards[0]; const extra = freshGuard({ patrol: g0.patrol.slice().reverse(), spd: g0.spd, type: g0.type }); extra.i = 0; st.guards.push(extra); }
@@ -643,12 +643,13 @@ export async function startGame() {
         levelScore += LEVEL_BONUS; score += LEVEL_BONUS;
         if (treasureFound === treasureTotal && treasureTotal > 0) markObjective('all_gold', { silent: true });
         if (!levelAlarmed) markObjective('no_alarm', { silent: true });
+        if (!levelSpotted) { levelScore += GHOST_POINTS; score += GHOST_POINTS; stats.ghosts = (stats.ghosts || 0) + 1; popup(`Ghost! +${GHOST_POINTS}`, player.px + 16, player.py - 36, '#c8f0ff'); }
         {
             const allGold = treasureTotal === 0 || treasureFound === treasureTotal;
             const stars = 1 + (allGold ? 1 : 0) + (levelAlarmed ? 0 : 1);
             roomStars.set(levelIndex, Math.max(stars, roomStars.get(levelIndex) ?? 0));
             const ms = Math.round(elapsedMs()), previous = myBest(levelIndex), record = castleRecord(levelIndex);
-            clearSummary = { stars, time: ms / 1000, gold: `${treasureFound}/${treasureTotal}`, alarm: levelAlarmed, allGold, newBest: ms < previous, previous: previous === Infinity ? null : previous, record, newRecord: record !== null && ms < record };
+            clearSummary = { stars, time: ms / 1000, gold: `${treasureFound}/${treasureTotal}`, alarm: levelAlarmed, ghost: !levelSpotted, allGold, newBest: ms < previous, previous: previous === Infinity ? null : previous, record, newRecord: record !== null && ms < record };
             noteBest(levelIndex, ms);
             if (clearSummary.newRecord) { score += RECORD_POINTS; levelScore += RECORD_POINTS; popup(`Castle record! +${RECORD_POINTS}`, player.px + 16, player.py - 20, '#ffe066'); }
             else if (clearSummary.newBest && clearSummary.previous !== null) popup('New best time!', player.px + 16, player.py - 20, '#ffe066');
@@ -728,7 +729,7 @@ export async function startGame() {
     function raiseAlarm(reason) {
         alertAllGuards();
         if (alarmUntil > time) { alarmUntil = time + ALARM_TIME; return; }
-        playSound('alarm'); message = reason; flash = 0.2; levelAlarmed = true; stats.alarms++;
+        playSound('alarm'); message = reason; flash = 0.2; levelAlarmed = true; levelSpotted = true; stats.alarms++;
         alarmUntil = time + ALARM_TIME; sirenNext = time + 1.2;
         const entrances = [];
         for (const p of portals) entrances.push({ room: levelByNumber.get(p.to_level), at: [p.x, p.y] });
@@ -1310,6 +1311,7 @@ export async function startGame() {
             g.sees = canSee;
             const heard = player.sprinting && d < SPRINT_NOISE * gt.hearing;
             if (canSee || (heard && (g.type === 'dog' || d < TILE * 1.5))) {
+                levelSpotted = true;
                 if (g.state !== 'alert') { say(g, 'alert'); playSoundAt(g.type === 'dog' ? 'bark' : 'alert', g.px); message = g.type === 'dog' ? 'A dog caught your scent!' : player.disguised ? 'A guard saw through your disguise!' : heard && !canSee ? 'A guard heard you!' : 'Spotted!'; g.alertAt = time; }
                 if (canSee && time - (g.alertAt ?? time) > diff().alarmChase && alarmUntil <= time) raiseAlarm('A guard raised the alarm!');
                 if (canSee && player.carrying && alarmUntil <= time) raiseAlarm('A guard saw you carrying a body!');
@@ -1779,7 +1781,7 @@ export async function startGame() {
         if (phase === 'title') overlay('Mini Castle Wolfenstein', ['Steal the war plans from the War Room, then escape back to the gate.', 'Guards investigate noises: throw stones (Q) to lure them away.', 'Take a fallen guard\'s uniform (E) to walk past the rest.', `Difficulty:  ${['easy', 'normal', 'hard'].map((d, i) => `${i + 1} ${d === difficulty ? '[' + DIFFICULTY[d].label + ']' : DIFFICULTY[d].label}`).join('   ')}`, `${diff().label}: ${diff().blurb}.`, ...(hasSave ? ['Press C to continue your saved campaign'] : []), ...(daily ? [`Press D for today's challenge: ${daily.title}`] : [])], 'Press Space or tap to start a new campaign', { castle: true });
         else if (phase === 'paused') { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, VW, VH); }
         else if (phase === 'map') { ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, VW, VH); drawCastle(ctx, VW, VH, true); ctx.fillStyle = '#ffe066'; ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('The castle · M or Esc to return · exits lead to the next room, dotted lines are portals', VW / 2, VH - 8); ctx.font = 'bold 13px Cinzel, Georgia, serif'; ctx.fillText(lockdown ? 'Lockdown. Get back to the gate in the Cellar.' : `Castle map · room ${levelIndex + 1} of ${levels.length}`, VW / 2, 13); ctx.textAlign = 'left'; }
-        else if (phase === 'levelclear') overlay(`${lvl.name} cleared`, [...(clearSummary ? [`${starText(clearSummary.stars)}   ${clearSummary.time.toFixed(1)}s`, `Gold ${clearSummary.gold}${clearSummary.allGold ? ' ✓' : ''}   ·   ${clearSummary.alarm ? 'Alarm raised ✗' : 'No alarm ✓'}`, bestLine(clearSummary)] : []), `Score ${score}   ·   ${completed.size} of ${levels.length} rooms cleared`, ...(completed.size === levels.length && missingRequired().length ? [`Go back for the ${missingRequired()[0].obj.label.toLowerCase()}`] : [])], 'Press Space to continue');
+        else if (phase === 'levelclear') overlay(`${lvl.name} cleared`, [...(clearSummary ? [`${starText(clearSummary.stars)}   ${clearSummary.time.toFixed(1)}s`, `Gold ${clearSummary.gold}${clearSummary.allGold ? ' ✓' : ''}   ·   ${clearSummary.alarm ? 'Alarm raised ✗' : 'No alarm ✓'}   ·   ${clearSummary.ghost ? `Unseen ✓ +${GHOST_POINTS}` : 'Spotted ✗'}`, bestLine(clearSummary)] : []), `Score ${score}   ·   ${completed.size} of ${levels.length} rooms cleared`, ...(completed.size === levels.length && missingRequired().length ? [`Go back for the ${missingRequired()[0].obj.label.toLowerCase()}`] : [])], 'Press Space to continue');
         else if (phase === 'dead') { if (time - deathAt > 0.7) overlay(message.split('\n')[0].replace(/[!.]$/, '') || 'Caught!', [`${lives} ${lives === 1 ? 'life' : 'lives'} left`, ...(diff().keepLoot ? ['You keep your key and gold.'] : [])], 'Press Space to retry'); }
         else if (phase === 'gameover') { if (time - deathAt > 0.7) overlay('Game over', [`Final score ${score}`], 'Press Space to try again'); }
         else if (phase === 'won') overlay('You escaped with the plans!', [`Final score ${score}  ·  ${kills} guard${kills === 1 ? '' : 's'} shot  ·  ${stats.alarms} alarm${stats.alarms === 1 ? '' : 's'}`, ...(earned.length ? ['New achievements: ' + earned.map((e) => `${e.icon}\u00a0${e.title.replace(/ /g, '\u00a0')}`).join('  ·  ')] : ['See the leaderboard for your achievements.'])], 'Press Space to play again');
