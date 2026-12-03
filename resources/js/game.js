@@ -158,7 +158,7 @@ export async function startGame() {
     let levelStates = new Map(); // levelIndex -> saved room state (map, treasure, guards) for portal travel
     let campaignId = null;
     let flash = 0, shake = 0, time = 0;
-    let particles = [], popups = [];
+    let particles = [], popups = [], ripples = []; // ripples: noise you made, drawn as rings so you can see how far it carried
     let koGrace = null; // last guard that could be knocked out, so a takedown survives him turning at the last moment
     let aoGrad = null, dustTimer = 0, roomCardAt = -9, roomCardName = ''; // cached ambient-occlusion gradients
     let onPortal = false; // standing on a portal / stairs / gate tile you arrived on: no trigger until you step off
@@ -553,7 +553,7 @@ export async function startGame() {
         if (!resume) { runStart = now(); runReported = false; message = ''; }
         visited.add(i);
         levelSpan.textContent = lvl.number;
-        particles = []; popups = [];
+        particles = []; popups = []; ripples = [];
         phase = 'playing';
     }
 
@@ -773,6 +773,7 @@ export async function startGame() {
         let best = 0, bd = Infinity; g.patrol.forEach((p, i) => { const dd = Math.hypot(p[0] * TILE - g.px, p[1] * TILE - g.py); if (dd < bd) { bd = dd; best = i; } }); g.i = best;
     }
     function noiseAt(x, y, radius, { alertDogs = true } = {}) {
+        ripples.push({ x: x * TILE + 16, y: y * TILE + 16, r: radius, born: time });
         for (const g of guards) {
             const d = Math.hypot(g.px + 16 - (x * TILE + 16), g.py + 16 - (y * TILE + 16));
             const gt = GUARD_TYPES[g.type ?? 'guard'];
@@ -975,6 +976,7 @@ export async function startGame() {
         bullets.push({ x: player.px + 16 + Math.cos(a) * 12, y: player.py + 16 + Math.sin(a) * 12, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, life: 1.2 });
         player.hidden = false;
         if (player.disguised) { player.disguised = false; message = 'Your cover is blown!'; }
+        ripples.push({ x: player.px + 16, y: player.py + 16, r: SHOT_NOISE, born: time });
         for (const g of guards) if (Math.hypot(g.px - player.px, g.py - player.py) < SHOT_NOISE) { g.state = 'alert'; g.lastSeen = { x: player.x, y: player.y, time: now() }; }
         raiseAlarm('Gunshot! The whole castle heard that.');
     }
@@ -1305,6 +1307,7 @@ export async function startGame() {
             if (noticing) { g.dir = dirFromVec(vx, vy); if (!g.noticed) { g.noticed = true; playSoundAt('huh', g.px); } }
             else if (g.notice === 0) { g.noticed = false; }
             if (canSee) { g.notice = 1; }
+            g.sees = canSee;
             const heard = player.sprinting && d < SPRINT_NOISE * gt.hearing;
             if (canSee || (heard && (g.type === 'dog' || d < TILE * 1.5))) {
                 if (g.state !== 'alert') { say(g, 'alert'); playSoundAt(g.type === 'dog' ? 'bark' : 'alert', g.px); message = g.type === 'dog' ? 'A dog caught your scent!' : player.disguised ? 'A guard saw through your disguise!' : heard && !canSee ? 'A guard heard you!' : 'Spotted!'; g.alertAt = time; }
@@ -1755,6 +1758,15 @@ export async function startGame() {
         }
         // vignette
         const vg = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.45, VW / 2, VH / 2, VW * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+        ripples = ripples.filter((rp) => time - rp.born < 0.9);
+        for (const rp of ripples) { const k = (time - rp.born) / 0.9; ctx.strokeStyle = `rgba(255,230,160,${0.5 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r * (0.25 + 0.75 * k), 0, Math.PI * 2); ctx.stroke(); } ctx.lineWidth = 1;
+        // last known position: where the hunting guards think you are, once they have lost sight of you
+        const hunt = guards.find((g) => g.state === 'alert' && !g.sees && g.lastSeen && now() - g.lastSeen.time < ALERT_MEMORY_MS);
+        if (hunt && sprites.ready && player.alive && (hunt.lastSeen.x !== player.x || hunt.lastSeen.y !== player.y)) {
+            const lx = hunt.lastSeen.x * TILE, ly = hunt.lastSeen.y * TILE;
+            ctx.globalAlpha = 0.28 + 0.1 * Math.sin(time * 5); blit(sprites.frames.player[player.dir][0], lx, ly); ctx.globalAlpha = 1;
+            ctx.strokeStyle = 'rgba(255,90,90,0.7)'; ctx.setLineDash([4, 3]); ctx.strokeRect(lx + 3, ly + 3, TILE - 6, TILE - 6); ctx.setLineDash([]);
+        }
         popups.forEach((p) => { ctx.globalAlpha = Math.min(1, p.life); ctx.fillStyle = p.col; ctx.font = '18px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y); }); ctx.globalAlpha = 1; ctx.textAlign = 'left';
         if (player.sprinting) { ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(player.px + 16, player.py + 16, SPRINT_NOISE * (0.6 + 0.4 * ((time * 2) % 1)), 0, Math.PI * 2); ctx.stroke(); }
         if (lockdown && alarmUntil <= time) { ctx.fillStyle = `rgba(255,0,0,${0.03 + 0.03 * Math.abs(Math.sin(time * 2))})`; ctx.fillRect(-20, -20, VW + 40, VH + 40); ctx.fillStyle = '#ff6060'; ctx.font = 'bold 14px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('LOCKDOWN — ESCAPE TO THE GATE', VW / 2, 18); ctx.textAlign = 'left'; }
