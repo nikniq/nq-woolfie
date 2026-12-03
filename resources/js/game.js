@@ -1801,7 +1801,7 @@ export async function startGame() {
         }
         const weaponEl = document.getElementById('weapon');
         if (weaponEl) weaponEl.textContent = `${player.gun ? `Pistol: ${player.ammo} rounds` : 'Unarmed'} · Stones: ${player.stones}${player.disguised ? ' · Disguised' : ''}${player.carrying ? ' · Carrying a body' : ''}${player.grenades ? ` · Grenades: ${player.grenades}` : ''}${player.vest ? ' · Vest' : ''}${player.code ? ' · Safe combination' : ''}${dailyDate ? ' · DAILY' : ''}`;
-        info.textContent = `${lvl.name}${player.hidden ? '  (hidden)' : dizzy > 0 ? '  (dizzy!)' : player.sprinting ? '  (sprinting!)' : player.disguised ? '  (in uniform)' : ''}\nKey: ${player.hasKey ? 'yes' : 'no'}   Gold: ${treasureFound}/${treasureTotal}   Rooms: ${completed.size}/${levels.length}\n${message}`;
+        info.textContent = `${lvl.name}${player.hidden ? '  (hidden)' : dizzy > 0 ? '  (dizzy!)' : player.sprinting ? '  (sprinting!)' : player.disguised ? '  (in uniform)' : ''}\nKey: ${player.hasKey ? 'yes' : 'no'}   Gold: ${treasureFound}/${treasureTotal}   Rooms: ${completed.size}/${levels.length}   ${levelSpotted ? 'Seen' : 'Unseen 👻'}\n${message}`;
     }
 
     // Debug hook for automated checks: only when the page is opened with ?debug=1
