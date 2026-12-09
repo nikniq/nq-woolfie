@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\LogsController;
 use App\Http\Controllers\Admin\MarketingController;
 use App\Http\Controllers\Admin\MonitoringController;
 use App\Http\Controllers\Admin\ReportsController;
+use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EditorController;
@@ -79,4 +80,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureUserIsAdmin::c
     Route::get('reports', [ReportsController::class, 'index'])->name('reports.index');
     Route::get('reports/export/{dataset}', [ReportsController::class, 'export'])->name('reports.export');
     Route::get('marketing', [MarketingController::class, 'index'])->name('marketing');
+    Route::get('settings', [AdminSettingsController::class, 'index'])->name('settings');
+    Route::put('settings', [AdminSettingsController::class, 'update'])->name('settings.update');
 });

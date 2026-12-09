@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Setting;
 use App\Services\SocialAccounts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -91,7 +92,7 @@ class NikniqController extends Controller
 
         $user = $accounts->findOrCreate('nikniq', $id, $player['email'] ?? null, $player['name'] ?? null);
         if (! $user) {
-            return $fail('Your NikNiq account did not share an email address, so we could not sign you in.');
+            return $fail((Setting::signupsOpen() ? 'Your NikNiq account did not share an email address, so we could not sign you in.' : Setting::SIGNUPS_PAUSED));
         }
 
         return SocialAuthController::signIn($request, $user);

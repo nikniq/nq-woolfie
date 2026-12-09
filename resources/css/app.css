@@ -6,6 +6,8 @@ h2{color:#f2d06b}
 form.inline{display:inline}
 button.link{margin:0;padding:0;background:none;border:0;color:#9cf;font-family:'VT323',monospace;font-size:19px;cursor:pointer}
 .flash{background:#1a2a1a;border:1px solid #2f5a2f;color:#9fffa0;padding:8px;margin:0 0 12px}
+.announcement{background:#2a2410;border:1px solid #6a5a20;color:#ffe08a;padding:8px;margin:0 0 12px;text-align:center}
+.admin-settings{display:grid;gap:8px;max-width:560px}.admin-settings textarea{width:100%}
 .auth-form{max-width:360px}
 .auth-form a{color:#9cf}
 .auth-form .check{display:block;margin:8px 0}

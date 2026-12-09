@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\SocialAccounts;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +49,7 @@ class SocialAuthController extends Controller
 
         $user = $accounts->findOrCreate('google', (string) $social->getId(), $social->getEmail(), $social->getName());
         if (! $user) {
-            return redirect()->route('login')->withErrors(['email' => 'Your Google account did not share an email address, so we could not sign you in.']);
+            return redirect()->route('login')->withErrors(['email' => (Setting::signupsOpen() ? 'Your Google account did not share an email address, so we could not sign you in.' : Setting::SIGNUPS_PAUSED)]);
         }
 
         return self::signIn($request, $user);

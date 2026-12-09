@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,10 @@ class SocialAccounts
             $user->forceFill([$column => $id, 'email_verified_at' => $user->email_verified_at ?? now()])->save();
 
             return $user;
+        }
+
+        if (! Setting::signupsOpen()) {
+            return null;
         }
 
         $user = new User(['name' => $this->uniqueName($displayName ?: Str::before($email, '@')), 'email' => $email]);

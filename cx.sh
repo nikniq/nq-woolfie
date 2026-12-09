@@ -371,6 +371,35 @@ case "$SELECTION" in
   ;;
 
 
+  "53" )
+  banner "SETTINGS on $PROJECT"
+  artisan "app:settings"
+  ;;
+
+
+  "54" )
+  banner "ANNOUNCEMENT on $PROJECT"
+  if [ -z "$PARAM2" ]; then read -r -p "Banner text (type 'clear' to remove it): " PARAM2; fi
+  [ -z "$PARAM2" ] && { echo "Nothing changed."; exit 0; }
+  if [ "$PARAM2" = "clear" ]; then
+    artisan "app:settings --clear-announcement"
+    log_history "Cleared the announcement on $PROJECT"
+  else
+    artisan "app:settings --announce=$(q "$PARAM2")"
+    log_history "Announcement on $PROJECT: $PARAM2"
+  fi
+  ;;
+
+
+  "55" )
+  banner "SIGN-UPS on $PROJECT"
+  if [ "$PARAM2" != "open" ] && [ "$PARAM2" != "closed" ]; then read -r -p "New sign-ups: open or closed? " PARAM2; fi
+  if [ "$PARAM2" != "open" ] && [ "$PARAM2" != "closed" ]; then echo "Answer 'open' or 'closed'."; exit 1; fi
+  artisan "app:settings --signups=$PARAM2"
+  log_history "Sign-ups $PARAM2 on $PROJECT"
+  ;;
+
+
   "52" )
   banner "QUEUE: failed jobs on $PROJECT"
   artisan "queue:failed"
@@ -611,6 +640,9 @@ echo "49 : ROOMS: reseed the castle rooms (editor-made rooms are kept)  [confirm
 echo "50 : BACKUP: download a copy of the database to $BACKUP_DIR"
 echo "51 : SCHEDULER: scheduled tasks and when they next run"
 echo "52 : QUEUE: failed jobs (and retry them)"
+echo "53 : SETTINGS: announcement banner and sign-ups"
+echo "54 : ANNOUNCEMENT: set the site banner (text, or 'clear')"
+echo "55 : SIGN-UPS: open or closed (existing players can still sign in)"
 echo ----------------------------------------------
 echo DIAGNOSE
 echo "30 : SITE: $APP_URL, /up and /health"

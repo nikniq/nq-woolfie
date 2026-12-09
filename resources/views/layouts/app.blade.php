@@ -55,6 +55,9 @@
         </div>
     </header>
     <main>
+        @if ($announcement = \App\Models\Setting::announcement())
+            <p class="announcement" role="status">{{ $announcement }}</p>
+        @endif
         @if (session('status'))
             <p class="flash">{{ session('status') }}</p>
         @endif

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,10 @@ class AuthController extends Controller
 
     public function register(RegisterRequest $request): RedirectResponse
     {
+        if (! Setting::signupsOpen()) {
+            return back()->withInput()->withErrors(['email' => Setting::SIGNUPS_PAUSED]);
+        }
+
         $user = User::create($request->validated());
         Auth::login($user, remember: true);
         $request->session()->regenerate();
