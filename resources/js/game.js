@@ -64,6 +64,14 @@ const HINTS = {
     vest: 'The vest soaks up one bullet. After that you are on your own.',
     daily: 'Daily challenge: today\'s modifiers are on. Your result goes on today\'s board.',
 };
+// Deeper rooms add new rules, one at a time, so the castle keeps teaching you something.
+const DEPTH = { creaks: 3, whistle: 7, tracking: 11 }; // room index where each mechanic starts
+const CREAK_NOISE = 130, CREAK_SHARE = 0.08, PRINT_LIFE = 8, WHISTLE_REACH = TILE * 7;
+Object.assign(HINTS, {
+    creak: 'Loose floorboards (the pale planks) creak when you step on them. Guards nearby come to look. Step around them.',
+    whistle: 'Officers carry whistles now. When one spots you, every guard in earshot comes running.',
+    tracking: 'The dogs down here follow fresh footprints. Keep your trail away from their kennels, or wait for it to fade.',
+});
 const URGENT_HINTS = ['aim', 'lockdown'];
 const SPIKE_PERIOD = 2.6, SPIKE_WARN = 1.7, SPIKE_UP = 2.0; // seconds within each cycle
 const GAS_PERIOD = 4.5, GAS_ON = 1.6, GAS_RADIUS = TILE * 1.4, DIZZY_TIME = 3.5;
@@ -158,7 +166,8 @@ export async function startGame() {
     let levelStates = new Map(); // levelIndex -> saved room state (map, treasure, guards) for portal travel
     let campaignId = null;
     let flash = 0, shake = 0, time = 0;
-    let particles = [], popups = [], ripples = []; // ripples: noise you made, drawn as rings so you can see how far it carried
+    let particles = [], popups = [], ripples = [];
+    let creaks = new Set(), prints = []; // loose floorboards in this room; your recent footprints, which dogs can follow // ripples: noise you made, drawn as rings so you can see how far it carried
     let koGrace = null; // last guard that could be knocked out, so a takedown survives him turning at the last moment
     let aoGrad = null, dustTimer = 0, roomCardAt = -9, roomCardName = ''; // cached ambient-occlusion gradients
     let onPortal = false; // standing on a portal / stairs / gate tile you arrived on: no trigger until you step off
@@ -433,6 +442,7 @@ export async function startGame() {
         hide: () => tone({ freq: 220, to: 160, dur: 0.12, type: 'triangle', vol: 0.5 }),
         portal: () => { tone({ freq: 200, to: 600, dur: 0.3, type: 'sine' }); noise({ dur: 0.3, vol: 0.3, filter: 800 }); },
         step: () => noise({ dur: 0.04, vol: 0.12, filter: 600 }),
+        creak: () => { tone({ freq: 180, to: 120, dur: 0.28, type: 'sawtooth', vol: 0.35 }); tone({ freq: 230, to: 150, dur: 0.22, type: 'square', vol: 0.15, delay: 0.05 }); },
         // alarm bell: tripwire pulled
         alarm: () => { for (let i = 0; i < 4; i++) { tone({ freq: 1760, dur: 0.18, type: 'triangle', delay: i * 0.22 }); tone({ freq: 2217, dur: 0.14, type: 'sine', delay: i * 0.22 + 0.02, vol: 0.6 }); } },
         spikes: () => { noise({ dur: 0.12, vol: 0.7, filter: 3500, q: 0.4 }); tone({ freq: 2400, to: 1200, dur: 0.15, type: 'triangle', vol: 0.5 }); },
@@ -532,6 +542,11 @@ export async function startGame() {
         motes = Array.from({ length: 36 }, () => ({ x: Math.random() * VW, y: Math.random() * VH, s: 0.3 + Math.random() * 0.8, ph: Math.random() * 6.28 }));
         doorsOpenedAt = st.hasKey ? -10 : -1;
         portals = lvl.portals ?? [];
+        creaks = new Set(); prints = [];
+        if (i >= DEPTH.creaks) {
+            const keep = new Set([`${lvl.player_start[0]},${lvl.player_start[1]}`, ...(lvl.portals ?? []).map((p) => `${p.x},${p.y}`)]);
+            for (let y = 1; y < map.length - 1; y++) for (let x = 1; x < map[0].length - 1; x++) if (map[y][x] === FLOOR && !keep.has(`${x},${y}`) && hash(x + i * 31, y + i * 17) < CREAK_SHARE) creaks.add(`${x},${y}`);
+        }
         const start = fromPortal ? [fromPortal.x, fromPortal.y] : lvl.player_start;
         player.x = start[0]; player.y = start[1]; player.px = player.x * TILE; player.py = player.y * TILE;
         player.carrying = null;
@@ -1235,9 +1250,18 @@ export async function startGame() {
         else if (here !== EXIT) onPortal = false;
 
         wakeSleepers(dt);
+        // tracking dogs: a calm dog that crosses your fresh trail follows it towards you
+        prints = prints.filter((p) => time - p.t < PRINT_LIFE);
+        if (levelIndex >= DEPTH.tracking && prints.length) for (const g of guards) {
+            if (g.type !== 'dog' || g.state !== 'calm') continue;
+            const gx = Math.floor((g.px + 16) / TILE), gy = Math.floor((g.py + 16) / TILE);
+            if (prints.some((p) => Math.abs(p.x - gx) + Math.abs(p.y - gy) <= 1)) { const last = prints[prints.length - 1]; g.say = { text: '*sniff*', until: time + 1.2 }; investigate(g, last.x, last.y); showHint('tracking'); }
+        }
         // ---- traps ----
         if (lastTile && (lastTile[0] !== player.x || lastTile[1] !== player.y)) {
             if (tileAt(lastTile[0], lastTile[1]) === CRUMBLE) { map[lastTile[1]][lastTile[0]] = PIT; playSound('crumble'); shake = 0.25; spawnParticles(lastTile[0] * TILE + 16, lastTile[1] * TILE + 16, 14, '#55555f', 50); message = 'The floor gave way behind you!'; }
+            if (creaks.has(`${player.x},${player.y}`)) { noiseAt(player.x, player.y, CREAK_NOISE, { alertDogs: false }); playSound('creak'); popup('creak', player.px + 16, player.py - 2, '#d8c49a'); showHint('creak'); }
+            if (levelIndex >= DEPTH.tracking && !player.hidden) prints.push({ x: player.x, y: player.y, t: time, dir: player.dir });
             lastTile = [player.x, player.y];
         }
         if (here === CHEST && !moving && !player.carrying) {
@@ -1312,6 +1336,11 @@ export async function startGame() {
             const heard = player.sprinting && d < SPRINT_NOISE * gt.hearing;
             if (canSee || (heard && (g.type === 'dog' || d < TILE * 1.5))) {
                 levelSpotted = true;
+                if (g.state !== 'alert' && g.type === 'officer' && levelIndex >= DEPTH.whistle) {
+                    g.say = { text: '*WHISTLE*', until: time + 1.4 }; playSoundAt('alarm', g.px); ripples.push({ x: g.px + 16, y: g.py + 16, r: WHISTLE_REACH, born: time });
+                    for (const o of guards) if (o !== g && o.state !== 'alert' && Math.hypot(o.px - g.px, o.py - g.py) < WHISTLE_REACH) investigate(o, player.x, player.y);
+                    showHint('whistle');
+                }
                 if (g.state !== 'alert') { say(g, 'alert'); playSoundAt(g.type === 'dog' ? 'bark' : 'alert', g.px); message = g.type === 'dog' ? 'A dog caught your scent!' : player.disguised ? 'A guard saw through your disguise!' : heard && !canSee ? 'A guard heard you!' : 'Spotted!'; g.alertAt = time; }
                 if (canSee && time - (g.alertAt ?? time) > diff().alarmChase && alarmUntil <= time) raiseAlarm('A guard raised the alarm!');
                 if (canSee && player.carrying && alarmUntil <= time) raiseAlarm('A guard saw you carrying a body!');
@@ -1659,6 +1688,8 @@ export async function startGame() {
             ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
         guards.forEach(drawCone);
+        for (const k of creaks) { const [x, y] = k.split(',').map(Number); if (map[y][x] !== FLOOR) continue; ctx.fillStyle = 'rgba(200,170,110,0.22)'; ctx.fillRect(x * TILE + 3, y * TILE + 9, TILE - 6, 5); ctx.fillRect(x * TILE + 3, y * TILE + 18, TILE - 6, 5); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x * TILE + 3, y * TILE + 14, TILE - 6, 1); ctx.fillRect(x * TILE + 3, y * TILE + 23, TILE - 6, 1); }
+        for (const p of prints) { const a = 0.35 * (1 - (time - p.t) / PRINT_LIFE); ctx.fillStyle = `rgba(40,25,15,${a})`; const side = (p.x + p.y) % 2 ? 4 : -4; const vert = p.dir === 'up' || p.dir === 'down'; ctx.beginPath(); ctx.ellipse(p.x * TILE + 16 + (vert ? side : 0), p.y * TILE + 16 + (vert ? 0 : side), vert ? 3 : 5, vert ? 5 : 3, 0, 0, Math.PI * 2); ctx.fill(); }
         for (const b of bodies) { if (b.hidden) { ctx.fillStyle = '#1a1a1e'; ctx.fillRect(b.px + 21, b.py + 23, 7, 4); ctx.fillStyle = '#3e4a36'; ctx.fillRect(b.px + 21, b.py + 19, 4, 4); continue; } const k = b.born === undefined ? 1 : Math.min(1, (time - b.born) / 0.35); ctx.save(); ctx.translate(b.px + 16, b.py + 16); ctx.rotate((Math.PI / 2) * k); ctx.globalAlpha = 0.85; ctx.fillStyle = b.guard ? 'rgba(0,0,0,0.25)' : 'rgba(120,10,10,0.5)'; ctx.beginPath(); ctx.ellipse(0, 4, 14, 8, 0, 0, Math.PI * 2); ctx.fill(); if (sprites.ready) { if (b.stripped) ctx.globalAlpha = 0.55; blit((sprites.frames[b.type] ?? sprites.frames.guard)[b.dir][0], -16, -16); } ctx.restore(); }
         if (sprites.ready) {
             ctx.save(); ctx.globalAlpha = player.hidden ? 0.45 : 1;
