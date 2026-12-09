@@ -952,6 +952,16 @@ export async function startGame() {
         g.state = 'alert'; g.alertAt = time; g.notice = 1; g.lastSeen = { x: player.x, y: player.y, time: now() }; say(g, 'alert'); playSoundAt('alert', g.px);
         raiseAlarm(why);
     }
+    /** What pressing E would do right now, for the prompt above the player (mirrors interact()). */
+    function interactLabel() {
+        if (papersCheck) return 'Show papers';
+        if (player.carrying) return 'Drop body';
+        if (pickpocketTarget()) return 'Pickpocket';
+        if (knockoutTarget()) return 'Knock out';
+        const b = nearBody(); if (!b) return null;
+        if (b.type === 'officer' && needsCode()) return 'Search';
+        return canStrip(b) ? 'Take uniform' : 'Carry body';
+    }
     function interact() {
         if (phase !== 'playing') return;
         if (papersCheck) { passPapers(); return; }
@@ -1048,6 +1058,7 @@ export async function startGame() {
             e.target.blur();
         });
     }
+    let restartAskedAt = null;
     function restartLevel() { if (phase === 'title') return; if (phase === 'playing' || phase === 'paused' || phase === 'map') score -= levelScore; levelStates.delete(levelIndex); loadLevel(levelIndex); }
 
     restartBtn.onclick = restartLevel;
@@ -1064,7 +1075,11 @@ export async function startGame() {
         else if (k === 'h') toggleAssist();
         else if (k === 'v') toggleFullscreen();
         else if (k === 'm') { if (phase === 'playing') togglePause('map'); else if (phase === 'map') togglePause(); }
-        else if (k === 'r') restartLevel();
+        else if (k === 'r') {
+            // in play, R asks first: a stray key press should not throw away the room
+            if (phase === 'playing' && time - (restartAskedAt ?? -9) > 2) { restartAskedAt = time; message = 'Press R again to restart this room.'; }
+            else { restartAskedAt = null; restartLevel(); }
+        }
         else if (k === 'f' || k === 'control') { e.preventDefault(); fire(); }
         else if (k === 'q') throwStone();
         else if (k === 'g') throwGrenade();
@@ -1799,6 +1814,15 @@ export async function startGame() {
             const lx = hunt.lastSeen.x * TILE, ly = hunt.lastSeen.y * TILE;
             ctx.globalAlpha = 0.28 + 0.1 * Math.sin(time * 5); blit(sprites.frames.player[player.dir][0], lx, ly); ctx.globalAlpha = 1;
             ctx.strokeStyle = 'rgba(255,90,90,0.7)'; ctx.setLineDash([4, 3]); ctx.strokeRect(lx + 3, ly + 3, TILE - 6, TILE - 6); ctx.setLineDash([]);
+        }
+        if (phase === 'playing' && player.alive) {
+            const label = interactLabel();
+            if (label) {
+                ctx.font = '15px VT323, monospace'; const text = `E  ${label}`, w = ctx.measureText(text).width + 12;
+                const bx = Math.max(2, Math.min(VW - w - 2, player.px + 16 - w / 2)), by = Math.max(2, player.py - 22 - Math.abs(Math.sin(time * 4)) * 2);
+                ctx.fillStyle = 'rgba(10,12,20,0.85)'; ctx.fillRect(bx, by, w, 16); ctx.strokeStyle = '#8fc8ff'; ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, 15);
+                ctx.fillStyle = '#cfe6ff'; ctx.fillText(text, bx + 6, by + 12);
+            }
         }
         popups.forEach((p) => { ctx.globalAlpha = Math.min(1, p.life); ctx.fillStyle = p.col; ctx.font = '18px VT323, monospace'; ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y); }); ctx.globalAlpha = 1; ctx.textAlign = 'left';
         if (player.sprinting) { ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(player.px + 16, player.py + 16, SPRINT_NOISE * (0.6 + 0.4 * ((time * 2) % 1)), 0, Math.PI * 2); ctx.stroke(); }

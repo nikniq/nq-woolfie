@@ -39,7 +39,7 @@
         </div>
     </div>
     <div id="hud">
-        <div id="status">Arrows / WASD move, Shift sprints (noisy), F fires, Q throws a stone, G a grenade, E knocks out a guard from behind, takes a uniform from a body or carries it. Crates hide you. P pauses, M map, H guide, R restarts, V full screen. Gamepad works too.</div>
+        <div id="status">Arrows / WASD move, Shift sprints (noisy), F fires, Q throws a stone, G a grenade, E knocks out a guard from behind, takes a uniform from a body or carries it. Crates hide you. P pauses, M map, H guide, R twice restarts the room, V full screen. Gamepad works too.</div>
         <div id="controls">
             <div id="levelLabel">Level <span id="level">1</span> / {{ $levelCount }}</div>
             <div id="timer">0.0s</div>
